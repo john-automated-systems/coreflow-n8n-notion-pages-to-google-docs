@@ -3,8 +3,8 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Export Notion subpages to Google Docs\n\n**Who it's for:** people who keep notes, transcripts or lessons as subpages in Notion and want each one as a Google Doc to share, search or feed to another tool.\n\n### How it works\n1. You start the workflow by hand.\n2. It reads one Notion page and lists every subpage inside it.\n3. For each subpage, it collects the sections and the text inside them, in the same order as in Notion.\n4. It creates one Google Doc per subpage, named after it, and writes the text in.\n\n### Setup\n1. In Notion, create an integration and share the parent page with it.\n2. Add your Notion credential to **Get subpages**, **Get page sections** and **Get section text**.\n3. Add your Google Docs credential to **Create Google Doc** and **Write text to doc**.\n4. Open **Set page and folder** and replace both `YOUR_...` values.\n5. Try it first on a parent page with one or two subpages.\n\n### Requirements\n- Notion integration\n- Google account with Google Docs and Drive access\n\n### Good to know\n- Only text is copied: no images, tables or formatting. Section names become lines that start with `##`.\n- It reads the sections of each subpage and the text directly inside them. Anything nested deeper is not exported.\n- Every run creates new docs, so running it twice gives you duplicates.\n\n### Customization\nChange how the text is put together in **Build document text**.",
-        "height": 900,
+        "content": "## Export Notion subpages to Google Docs\n\nFor people who keep notes, transcripts or lessons as subpages in Notion and want each one as a Google Doc to share, search or feed to another tool.\n\n### How it works\n1. You start the workflow by hand.\n2. It lists every subpage of one Notion page and goes through them one at a time.\n3. For each subpage, it collects the text in the same order as in Notion, including text inside toggles, columns, tables and one level of subpages. Images and formatting are left out.\n4. It creates one Google Doc per subpage, named after it, and writes the text in. A subpage without text gets a doc that says so.\n\nIf Notion or Google fails, the run stops and shows as failed under Executions. Docs made before that stay in Drive. Every run creates new docs, so a second run gives you duplicates.\n\n### Setup\n1. Create an integration in Notion and share the parent page with it.\n2. Add your Notion credential to **Get subpages**, **Get page sections** and **Get section text**.\n3. Add your Google Docs credential to **Create Google Doc** and **Write text to doc**.\n4. Open **Set page and folder** and replace both `YOUR_...` values. The page ID is the 32-character code at the end of the Notion address; the folder ID is the last part of the Drive folder's address.\n5. Try it first on a page with one or two subpages.\n\n### Customization\nChange how headings and text are put together in **Build document text**.",
+        "height": 760,
         "width": 560
       },
       "id": "7f82b9b1-f457-4357-86aa-f535dd486931",
@@ -50,7 +50,7 @@
     },
     {
       "parameters": {
-        "content": "## 3. Read and assemble the text\nGets the sections of the current subpage, then their text, and joins them in the original order.",
+        "content": "## 3. Read and assemble the text\nGets the sections of the current subpage, then all the text inside them, and joins it in the original order.",
         "height": 360,
         "width": 696,
         "color": 7
@@ -139,11 +139,14 @@
       "position": [
         596,
         0
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
-        "jsCode": "// Keep only blocks that contain something (pages, toggles) and read their titles.\nfunction titleOf(block) {\n  if (block.type === 'child_page') return block.child_page?.title || 'Untitled';\n  return (block[block.type]?.rich_text || []).map(t => t.plain_text || '').join('') || 'Untitled';\n}\n\nconst pages = $input.all()\n  .map(item => item.json)\n  .filter(block => block.has_children)\n  .map(block => ({ json: { pageId: block.id, pageTitle: titleOf(block) } }));\n\nif (pages.length === 0) {\n  throw new Error('No subpages found. Check notion_page_id and that the page is shared with your Notion integration.');\n}\nreturn pages;"
+        "jsCode": "// Keep only real subpages. Text, tables and toggles on the parent page are not exported.\nconst pages = $input.all()\n  .map(item => item.json)\n  .filter(block => block.type === 'child_page')\n  .map(block => ({ json: { pageId: block.id, pageTitle: block.child_page?.title || 'Untitled' } }));\n\nif (pages.length === 0) {\n  throw new Error('No subpages found. Check notion_page_id and that the page is shared with your Notion integration.');\n}\nreturn pages;"
       },
       "id": "ad4b6aac-213b-4dca-bc16-68e0a54d6f73",
       "name": "List subpages with titles",
@@ -187,7 +190,10 @@
         1332,
         0
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -196,10 +202,11 @@
         "blockId": {
           "__rl": true,
           "mode": "id",
-          "value": "={{ $json.id }}"
+          "value": "={{ $json.id || $('Loop over pages').first().json.pageId }}"
         },
         "returnAll": true,
-        "simplifyOutput": false
+        "simplifyOutput": false,
+        "fetchNestedBlocks": true
       },
       "id": "c57010dc-f7c6-4988-8290-1b8f3c5960f7",
       "name": "Get section text",
@@ -209,11 +216,14 @@
         1552,
         0
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
-        "jsCode": "// Turn one page's sections and their text into a single document.\nconst norm = id => String(id || '').replace(/-/g, '');\nconst textOf = block => (block[block.type]?.rich_text || []).map(t => t.plain_text || '').join('');\n\n// Group the text by the section it belongs to.\nconst textBySection = {};\nfor (const { json: block } of $input.all()) {\n  const text = block.type ? textOf(block) : '';\n  if (!text) continue;\n  const key = norm(block.parent_id);\n  (textBySection[key] = textBySection[key] || []).push(text);\n}\n\n// Keep the order from Notion: sections with content get a heading, plain text stays as it is.\nconst parts = [];\nfor (const { json: section } of $('Get page sections').all()) {\n  if (!section.id) continue;\n  const title = section.type === 'child_page' ? section.child_page?.title : textOf(section);\n  const body = (textBySection[norm(section.id)] || []).join('\\n');\n  if (body) parts.push(`## ${title || 'Untitled'}\\n${body}`);\n  else if (title) parts.push(title);\n}\n\nreturn [{\n  json: {\n    docTitle: $('Loop over pages').first().json.pageTitle,\n    docContent: parts.join('\\n\\n') || '(No text found on this page)',\n  },\n}];"
+        "jsCode": "// Turn one page's sections and their text into a single document.\nconst norm = id => String(id || '').replace(/-/g, '');\nconst plain = richText => (richText || []).map(t => t.plain_text || '').join('');\n\nfunction textOf(block) {\n  if (block.type === 'child_page') return block.child_page?.title || '';\n  if (block.type === 'table_row') return (block.table_row?.cells || []).map(plain).join(' | ');\n  return plain(block[block.type]?.rich_text);\n}\n\n// Group the text by the section it sits in, however deep it is nested.\nconst sectionOf = {};\nconst textBySection = {};\nfor (const { json: block } of $input.all()) {\n  if (!block.type) continue;\n  const parent = norm(block.parent_id);\n  const section = sectionOf[parent] || parent;\n  sectionOf[norm(block.id)] = section;\n  const text = textOf(block);\n  if (text) (textBySection[section] = textBySection[section] || []).push(text);\n}\n\n// Keep the order from Notion: sections with content get a heading, plain text stays as it is.\nconst parts = [];\nfor (const { json: section } of $('Get page sections').all()) {\n  if (!section.id) continue;\n  const title = textOf(section);\n  const body = (textBySection[norm(section.id)] || []).join('\\n');\n  if (body) parts.push(title ? `## ${title}\\n${body}` : body);\n  else if (title) parts.push(title);\n}\n\nreturn [{\n  json: {\n    docTitle: $('Loop over pages').first().json.pageTitle,\n    docContent: parts.join('\\n\\n') || '(No text found on this page)',\n  },\n}];"
       },
       "id": "e029182a-c261-4937-a0f6-028414dd3a6b",
       "name": "Build document text",

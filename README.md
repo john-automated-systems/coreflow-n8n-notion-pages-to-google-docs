@@ -9,7 +9,7 @@ People who keep notes, transcripts or lessons as subpages in Notion and want eac
 ## What it does
 
 - Lists every subpage inside one Notion parent page.
-- Collects each subpage's sections and the text inside them, in the same order as in Notion.
+- Collects each subpage's text in the same order as in Notion, including text inside toggles, columns, tables and one level of subpages.
 - Creates one Google Doc per subpage, named after it, in the Drive folder you choose.
 
 ## How the flow works
@@ -39,6 +39,8 @@ Parent page                 <- its ID goes in notion_page_id
 └── Lesson 2                <- becomes another Google Doc
 ```
 
+Text, tables and toggles that sit directly on the parent page are not exported.
+
 ## Setup (about 10 minutes)
 
 1. **Import:** in n8n, create a new workflow, choose *Import from File* and select `notion-pages-to-google-docs.json`.
@@ -54,21 +56,22 @@ Parent page                 <- its ID goes in notion_page_id
 
 ## Good to know
 
-- Only text is copied. Images, tables and formatting are not, and headings are plain lines that start with `##`.
-- It reads the sections of each subpage and the text directly inside them. Anything nested deeper is not exported.
+- Only text is copied. Images and formatting are not. Section names become plain lines that start with `##`, and table rows become lines with ` | ` between the cells.
+- It goes one level of subpages deep: a subpage inside a section subpage is listed by name, without its text.
 - A subpage with no readable text still gets a doc, with the line "(No text found on this page)".
 - Every run creates new docs, so running it twice gives you duplicates.
-- If a service fails, the run stops and shows as failed in n8n's Executions list. Docs created before that stay in Drive.
+- If Notion refuses a request, for example because of its rate limit, the step is tried up to 3 times.
+- If a service still fails, the run stops and shows as failed in n8n's Executions list. Docs created before that stay in Drive.
 
 ## Requirements
 
-- n8n (import-tested on version 2.22)
+- n8n (run-tested on version 1.123)
 - A Notion integration
 - A Google account with Google Docs and Drive access
 
 The template contains no credentials, page IDs or folder IDs.
 
-The export logic was tested on sample data, with the Notion and Google steps simulated.
+Tested in a clean n8n with the real Notion and Google Docs nodes against simulated services: nested text, tables, empty pages, pages over 100 blocks, a rate limit and Greek text. It has not been run on live Notion and Google accounts yet.
 
 ## License
 
@@ -87,4 +90,4 @@ MIT. See [LICENSE](LICENSE).
 4. Συμπλήρωσε τις δύο τιμές στο **Set page and folder**.
 5. Δοκίμασε πρώτα με μία ή δύο υποσελίδες.
 
-Αντιγράφεται μόνο κείμενο, όχι εικόνες ή πίνακες. Κάθε εκτέλεση φτιάχνει νέα αρχεία.
+Αντιγράφεται μόνο κείμενο (και από πίνακες), όχι εικόνες ή μορφοποίηση. Κάθε εκτέλεση φτιάχνει νέα αρχεία.

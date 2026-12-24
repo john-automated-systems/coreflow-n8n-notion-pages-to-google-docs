@@ -1,0 +1,381 @@
+{
+  "name": "Export Notion subpages to Google Docs",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Export Notion subpages to Google Docs\n\n**Who it's for:** people who keep notes, transcripts or lessons as subpages in Notion and want each one as a Google Doc to share, search or feed to another tool.\n\n### How it works\n1. You start the workflow by hand.\n2. It reads one Notion page and lists every subpage inside it.\n3. For each subpage, it collects the sections and the text inside them, in the same order as in Notion.\n4. It creates one Google Doc per subpage, named after it, and writes the text in.\n\n### Setup\n1. In Notion, create an integration and share the parent page with it.\n2. Add your Notion credential to **Get subpages**, **Get page sections** and **Get section text**.\n3. Add your Google Docs credential to **Create Google Doc** and **Write text to doc**.\n4. Open **Set page and folder** and replace both `YOUR_...` values.\n5. Try it first on a parent page with one or two subpages.\n\n### Requirements\n- Notion integration\n- Google account with Google Docs and Drive access\n\n### Good to know\n- Only text is copied: no images, tables or formatting. Section names become lines that start with `##`.\n- It reads the sections of each subpage and the text directly inside them. Anything nested deeper is not exported.\n- Every run creates new docs, so running it twice gives you duplicates.\n\n### Customization\nChange how the text is put together in **Build document text**.",
+        "height": 900,
+        "width": 560
+      },
+      "id": "7f82b9b1-f457-4357-86aa-f535dd486931",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Choose what to export\nStart by hand and set the Notion parent page and the Drive folder.",
+        "height": 360,
+        "width": 476,
+        "color": 7
+      },
+      "id": "10701341-5cef-4867-b03d-2627f6b2999f",
+      "name": "Section: start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. List the subpages\nFinds every subpage in the parent page and goes through them one at a time.",
+        "height": 360,
+        "width": 696,
+        "color": 7
+      },
+      "id": "bb381a64-5c61-4fe1-86ad-008695d36253",
+      "name": "Section: subpages",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        516,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Read and assemble the text\nGets the sections of the current subpage, then their text, and joins them in the original order.",
+        "height": 360,
+        "width": 696,
+        "color": 7
+      },
+      "id": "25aca69c-e658-4efb-8161-457d656078e4",
+      "name": "Section: read",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1252,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Create the Google Doc\nCreates one doc per subpage, writes the text in and moves on to the next.",
+        "height": 360,
+        "width": 476,
+        "color": 7
+      },
+      "id": "ddae57a9-cde8-40c8-b0bb-58b426160b59",
+      "name": "Section: write",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1988,
+        -180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "eef40e63-3551-46b3-afc8-c19746e54842",
+      "name": "Start export",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        80,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "97b687e9-206e-4e84-b98a-a379677f3d61",
+              "name": "notion_page_id",
+              "value": "YOUR_NOTION_PAGE_ID",
+              "type": "string"
+            },
+            {
+              "id": "b29fd70c-ff4d-40c3-a4ef-b6fac52fcc70",
+              "name": "drive_folder_id",
+              "value": "YOUR_DRIVE_FOLDER_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "af53efb6-3115-4d4f-9cfd-faf4f09f145f",
+      "name": "Set page and folder",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "block",
+        "operation": "getAll",
+        "blockId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.notion_page_id }}"
+        },
+        "returnAll": true,
+        "simplifyOutput": false
+      },
+      "id": "af2e3ed3-a06c-40c8-b040-0d3f8522a9b9",
+      "name": "Get subpages",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        596,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep only blocks that contain something (pages, toggles) and read their titles.\nfunction titleOf(block) {\n  if (block.type === 'child_page') return block.child_page?.title || 'Untitled';\n  return (block[block.type]?.rich_text || []).map(t => t.plain_text || '').join('') || 'Untitled';\n}\n\nconst pages = $input.all()\n  .map(item => item.json)\n  .filter(block => block.has_children)\n  .map(block => ({ json: { pageId: block.id, pageTitle: titleOf(block) } }));\n\nif (pages.length === 0) {\n  throw new Error('No subpages found. Check notion_page_id and that the page is shared with your Notion integration.');\n}\nreturn pages;"
+      },
+      "id": "ad4b6aac-213b-4dca-bc16-68e0a54d6f73",
+      "name": "List subpages with titles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "bfaa298b-b6a6-47ba-b75e-f72a6add8660",
+      "name": "Loop over pages",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1036,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "block",
+        "operation": "getAll",
+        "blockId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.pageId }}"
+        },
+        "returnAll": true,
+        "simplifyOutput": false
+      },
+      "id": "f392aaaf-2fa4-43a2-a2d4-948ed2336650",
+      "name": "Get page sections",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        1332,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "block",
+        "operation": "getAll",
+        "blockId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "returnAll": true,
+        "simplifyOutput": false
+      },
+      "id": "c57010dc-f7c6-4988-8290-1b8f3c5960f7",
+      "name": "Get section text",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        1552,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn one page's sections and their text into a single document.\nconst norm = id => String(id || '').replace(/-/g, '');\nconst textOf = block => (block[block.type]?.rich_text || []).map(t => t.plain_text || '').join('');\n\n// Group the text by the section it belongs to.\nconst textBySection = {};\nfor (const { json: block } of $input.all()) {\n  const text = block.type ? textOf(block) : '';\n  if (!text) continue;\n  const key = norm(block.parent_id);\n  (textBySection[key] = textBySection[key] || []).push(text);\n}\n\n// Keep the order from Notion: sections with content get a heading, plain text stays as it is.\nconst parts = [];\nfor (const { json: section } of $('Get page sections').all()) {\n  if (!section.id) continue;\n  const title = section.type === 'child_page' ? section.child_page?.title : textOf(section);\n  const body = (textBySection[norm(section.id)] || []).join('\\n');\n  if (body) parts.push(`## ${title || 'Untitled'}\\n${body}`);\n  else if (title) parts.push(title);\n}\n\nreturn [{\n  json: {\n    docTitle: $('Loop over pages').first().json.pageTitle,\n    docContent: parts.join('\\n\\n') || '(No text found on this page)',\n  },\n}];"
+      },
+      "id": "e029182a-c261-4937-a0f6-028414dd3a6b",
+      "name": "Build document text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1772,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "folderId": "={{ $('Set page and folder').first().json.drive_folder_id }}",
+        "title": "={{ $json.docTitle }}"
+      },
+      "id": "4dbe8d62-e0cf-4118-9904-246f3f8ee896",
+      "name": "Create Google Doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        2068,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('Build document text').item.json.docContent }}"
+            }
+          ]
+        }
+      },
+      "id": "e9f5037b-2fa8-4ce6-b2ca-3417c081a05a",
+      "name": "Write text to doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        2288,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start export": {
+      "main": [
+        [
+          {
+            "node": "Set page and folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set page and folder": {
+      "main": [
+        [
+          {
+            "node": "Get subpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get subpages": {
+      "main": [
+        [
+          {
+            "node": "List subpages with titles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List subpages with titles": {
+      "main": [
+        [
+          {
+            "node": "Loop over pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over pages": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get page sections",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get page sections": {
+      "main": [
+        [
+          {
+            "node": "Get section text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get section text": {
+      "main": [
+        [
+          {
+            "node": "Build document text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build document text": {
+      "main": [
+        [
+          {
+            "node": "Create Google Doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Google Doc": {
+      "main": [
+        [
+          {
+            "node": "Write text to doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write text to doc": {
+      "main": [
+        [
+          {
+            "node": "Loop over pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
